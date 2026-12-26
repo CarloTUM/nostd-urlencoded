@@ -41,10 +41,11 @@ const fn step(s: &[u8]) -> Option<(u8, usize)> {
 /// ```
 pub fn decode_in_place(buf: &mut [u8]) -> &mut [u8] {
     let (mut read, mut write) = (0usize, 0usize);
-    while let Some((byte, used)) = step(buf.get(read..).unwrap_or_default()) {
-        if let Some(slot) = buf.get_mut(write) {
-            *slot = byte;
-        }
+    while let (Some((byte, used)), Some(slot)) = (
+        step(buf.get(read..).unwrap_or_default()),
+        buf.get_mut(write),
+    ) {
+        *slot = byte;
         read = read.saturating_add(used);
         write = write.saturating_add(1);
     }
