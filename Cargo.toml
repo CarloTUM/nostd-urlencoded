@@ -1,0 +1,42 @@
+[package]
+name = "nostd-urlencoded"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+license = "MIT OR Apache-2.0"
+description = "Heap-free, panic-free application/x-www-form-urlencoded parser and encoder for no_std, with optional serde"
+repository = "https://github.com/CarloTUM/nostd-urlencoded"
+documentation = "https://docs.rs/nostd-urlencoded"
+readme = "README.md"
+exclude = ["fuzz/corpus", "fuzz/artifacts", "fuzz/target", "examples/thumbv7em-form/target", ".github"]
+keywords = ["urlencoded", "form", "query", "no_std", "embedded"]
+categories = ["no-std", "no-std::no-alloc", "parser-implementations", "embedded", "encoding"]
+
+[features]
+default = []
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { version = "1.0.139", optional = true, default-features = false }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+form_urlencoded = "1"
+serde_urlencoded = "0.7"
+serde = { version = "1", features = ["derive"] }
+heapless = { version = "0.9", features = ["serde"] }
+
+[workspace]
+members = ["."]
+exclude = ["fuzz", "examples/thumbv7em-form"]
+
+[profile.test]
+opt-level = 2
+debug-assertions = true
+overflow-checks = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[package.metadata.docs.rs]
+all-features = true
