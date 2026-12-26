@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# A newer push cancels the running CI for the same branch (no mail for stale runs).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  test:
+    name: Test (stable, with and without serde)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --all-features
+      - run: cargo test --no-default-features
+
+  clippy:
+    name: Clippy + rustfmt + docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-features --all-targets -- -D warnings
+      - run: cargo clippy --no-default-features -- -D warnings
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --all-features --no-deps
+
+  no_std:
+    name: no_std targets (no alloc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabihf, riscv32imc-unknown-none-elf
+      - run: cargo build --release --target thumbv7em-none-eabihf
+      - run: cargo build --release --target thumbv7em-none-eabihf --features serde
+      - run: cargo build --release --target riscv32imc-unknown-none-elf
+      - run: cargo build --release --target riscv32imc-unknown-none-elf --features serde
+      # A no_main binary with no allocator: if the crate used `alloc`, linking
+      # would fail with "no global memory allocator found".
+      - run: cargo build --release
+        working-directory: examples/thumbv7em-form
+      - run: cargo build --release --no-default-features
+        working-directory: examples/thumbv7em-form
+      - run: "! grep -rn 'extern crate' src"
+
+  msrv:
+    name: MSRV 1.81
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.81
+        with:
+          targets: thumbv7em-none-eabihf
+      - run: cargo build --lib --all-features
+      - run: cargo build --lib --all-features --target thumbv7em-none-eabihf
+      - run: cargo build --release
+        working-directory: examples/thumbv7em-form
+
+  fuzz-smoke:
+    name: Fuzz smoke (60 s per target)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+      - run: cargo install cargo-fuzz --locked
+      - run: |
+          for t in parse encode de ser; do
+            cargo fuzz run "$t" -- -max_total_time=60 -max_len=4096
+          done
+        working-directory: fuzz
+
+  kani:
+    name: Kani proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: model-checking/kani-github-action@v1
+        with:
+          args: --all-features
+
+  coverage:
+    name: Coverage gate (100 % lines in src/)
+    runs-on: ubuntu-latest
+    # Same setting as in nostd-multipart: without incremental compilation
+    # llvm-cov sometimes reports inlined functions as never called.
+    env:
+      CARGO_INCREMENTAL: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: cargo llvm-cov --all-features --show-missing-lines --fail-under-lines 100
